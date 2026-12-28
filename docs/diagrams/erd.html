@@ -10,7 +10,7 @@ const P='#2563eb',R='#059669',U='#7c3aed';
 const T={category:[40,60,P,'분류',['id|PK','name|||UQ','display_name']],
 events:[370,60,P,'공연',['id|PK','category_id|FK','title','location','start_time','total_seats','poster_url||KOPIS','kopis_event_id']],
 seats:[710,60,P,'좌석',['id|PK','event_id|FK','seat_number','grade||VIP · R · S','price','status||빈 좌석 · 예약됨']],
-reservations:[1065,60,R,'예매',['id|PK','user_id|FK','seat_id|FK||UQ','reserved_at','status||확정 · 취소']],
+reservations:[1065,60,R,'예매',['id|PK','user_id|FK','seat_id|FK','active_seat_id||확정 시|UQ','reserved_at','status||확정 · 취소']],
 payments:[1065,470,R,'결제',['id|PK','reservation_id|FK||UQ','amount','payment_method','status']],
 users:[600,470,U,'회원',['id|PK','email|||UQ','password||암호화','name','role','point||보유 포인트']],
 reviews:[160,470,U,'후기',['id|PK','user_id|FK','event_id|FK','rating','content','created_at · updated_at']]};
@@ -24,9 +24,9 @@ return`<path d="M${p(9,-8)}L${p(9,8)}"/><circle cx="${x+a*20}" cy="${y+b*20}" r=
 function line(d,a,b,l){h+=`<path d="${d}"/>`+mark(...a)+mark(...b);c.insertAdjacentHTML('beforeend',`<div class="l" style="left:${l[0]}px;top:${l[1]}px">${l[2]}</div>`)}
 line('M305 116H370',[305,116,'r','one'],[370,116,'l','many'],[337,92,'분류']);
 line('M635 116H710',[635,116,'r','one'],[710,116,'l','many'],[672,92,'좌석']);
-line('M975 116H1065',[975,116,'r','one'],[1065,116,'l','zo'],[1020,92,'선점 (1:1)']);
-line('M1230 252V470',[1230,252,'d','one'],[1230,470,'u','zo'],[1230,360,'결제']);
-line('M820 470V400H1130V252',[820,470,'u','one'],[1130,252,'d','many'],[950,400,'예매함']);
+line('M975 116H1065',[975,116,'r','one'],[1065,116,'l','many'],[1020,92,'예매']);
+line('M1230 282V470',[1230,282,'d','one'],[1230,470,'u','zo'],[1230,360,'결제']);
+line('M820 470V400H1130V282',[820,470,'u','one'],[1130,282,'d','many'],[950,400,'예매함']);
 line('M600 560H425',[600,560,'l','one'],[425,560,'r','many'],[512,560,'작성']);
 line('M480 342V410H305V470',[480,342,'d','one'],[305,470,'u','many'],[392,410,'후기 (회원당 1개)']);
 S.innerHTML=h;c.insertAdjacentHTML('beforeend',`<div class="g"><span><b style="background:${P}"></b>공연·좌석</span><span><b style="background:${R}"></b>예매·결제</span><span><b style="background:${U}"></b>회원·후기</span><span><span class="k pk">PK</span>기본 키</span><span><span class="k fk">FK</span>외래 키</span><span><span class="k uq" style="margin:0 7px 0 0">UQ</span>중복 불가</span></div>`);
