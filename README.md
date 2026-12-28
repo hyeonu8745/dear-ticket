@@ -1,133 +1,129 @@
-# DEAR TICKET
+# DEAR TICKET — 중복 예매를 막는 티켓팅 시스템
 
-![Backend CI](https://github.com/hyeonu8745/ticketing-server/actions/workflows/ci.yml/badge.svg)
-![Frontend CI](https://github.com/hyeonu8745/ticketing-frontend/actions/workflows/ci.yml/badge.svg)
-![AI CI](https://github.com/hyeonu8745/ticketing-ai/actions/workflows/ci.yml/badge.svg)
+> 사람이 한꺼번에 몰려도 같은 좌석이 두 번 팔리지 않도록, 대기열과 분산 락, 서버 이중화를 적용한 공연 예매 서비스입니다.
 
-> 고가용성 아키텍처 기반의 실시간 티켓팅 시스템
-> 인하공업전문대학 컴퓨터시스템공학과 2026 캡스톤 디자인
+| 부하 테스트 중 좌석 화면 | Grafana 모니터링 |
+|---|---|
+| ![좌석 선택 화면](docs/images/seat.png) | ![Grafana 대시보드](docs/images/grafana.png) |
 
----
+- 기간: 2026.3 ～ 6 (3학년 1학기 캡스톤 디자인, 1인 개발)
+- 배포: 개인 PC에서 Nginx와 Cloudflare Tunnel로 직접 배포
 
-## 프로젝트 소개
-
-DEAR TICKET은 대규모 트래픽이 단시간에 집중되는 티켓팅 환경에서 서비스 가용성과 데이터 정합성을 보장하는 실시간 티켓팅 시스템입니다.
-
-Redis 분산 락 기반 동시성 제어, 실시간 대기열, AI 마이크로서비스(봇 탐지 / 개인화 추천 / 수요 예측)를 결합하여 수만 명이 동시에 접속하는 상황에서도 중복 예매 없이 안정적인 예매 환경을 제공합니다.
-
-**🌐 배포 주소: [https://jihyeonu.com](https://jihyeonu.com)**
-
----
-
-## 레포지토리
-
-| 구분 | 링크 | 기술 |
-|------|------|------|
-| Backend | [ticketing-server](https://github.com/hyeonu8745/ticketing-server) | Java 21, Spring Boot, MySQL, Redis |
-| Frontend | [ticketing-frontend](https://github.com/hyeonu8745/ticketing-frontend) | React 18 |
-| AI Server | [ticketing-ai](https://github.com/hyeonu8745/ticketing-ai) | Python, FastAPI, PyTorch |
-
----
+| 저장소 | 내용 | 기술 | 빌드 |
+|---|---|---|---|
+| [ticketing-server](https://github.com/hyeonu8745/ticketing-server) | 백엔드 | Java 21, Spring Boot 4, MySQL 8, Redis, Redisson | ![CI](https://github.com/hyeonu8745/ticketing-server/actions/workflows/ci.yml/badge.svg) |
+| [ticketing-frontend](https://github.com/hyeonu8745/ticketing-frontend) | 화면 | React 19, React Router 7 | ![CI](https://github.com/hyeonu8745/ticketing-frontend/actions/workflows/ci.yml/badge.svg) |
+| [ticketing-ai](https://github.com/hyeonu8745/ticketing-ai) | AI 서버 4개 | Python 3.11, FastAPI, PyTorch, Ollama | ![CI](https://github.com/hyeonu8745/ticketing-ai/actions/workflows/ci.yml/badge.svg) |
 
 ## 주요 기능
 
-- **실시간 대기열** — Redis 기반 순번 대기열로 트래픽 분산
-- **동시성 제어** — Redisson 분산 락으로 중복 예매 완전 방지
-- **봇 탐지** — GraphSAGE 신경망 기반 비정상 트래픽 실시간 차단
-- **개인화 추천** — RALLRec(TF-IDF + 코사인 유사도) 기반 유사 공연 추천
-- **수요 예측** — Lag-Llama 시계열 모델로 혼잡도 및 매진 일시 예측
-- **모니터링** — Prometheus + Grafana 실시간 인프라 관측
+| 기능 | 내용 |
+|---|---|
+| 대기열 | 500명까지 바로 입장, 그다음부터는 Redis 대기열에서 1초마다 100명씩 입장 |
+| 좌석 예매 | 등급별 좌석 선택, 포인트 결제, 예매 취소 |
+| 중복 예매 방지 | 좌석마다 Redisson 분산 락을 걸고, DB의 중복 불가 조건으로 한 번 더 차단 |
+| 공연 정보 | KOPIS(공연예술통합전산망) 공연 동기화, 검색, 분류별 순위 |
+| 후기 | 예매한 회원만 공연당 1개 작성 |
+| 관리자 | 공연·예매·회원·후기 관리, 매출 요약 |
+| AI 부가 기능 | 비슷한 공연 추천, 시간대별 혼잡도 예측, 고객센터 챗봇, 봇 점검(실험) |
+| 모니터링 | 요청 수, 응답 시간, 오류율, JVM, DB 연결을 Grafana에서 확인 |
 
----
+## 예매가 처리되는 순서
 
-## Tech Stack
+![예매 처리 순서](docs/images/reservation_flow.png)
+
+- **락은 트랜잭션 바깥에서 잡습니다.** DB에 저장이 끝난 뒤 락을 풀어야, 다음 요청이 바뀐 좌석 상태를 읽습니다.
+- **서버가 두 대여도 락은 하나입니다.** Java의 `synchronized`는 서버 한 대 안에서만 통하므로 Redis에 락을 둡니다.
+- **AI 서버가 멈춰도 예매는 됩니다.** AI 호출이 실패하면 그 단계를 건너뜁니다.
+
+## 시스템 구성
+
+![시스템 구성](docs/images/architecture.png)
+
+- Nginx가 화면 파일을 보내고, API 요청은 Spring Boot 두 대(8080·8081)로 나눕니다. 설정: [docs/nginx/default.conf](docs/nginx/default.conf)
+- Cloudflare Tunnel을 써서 공유기 포트를 열지 않고 HTTPS로 공개합니다.
+- MySQL, Redis, Prometheus, Grafana, Ollama는 Docker Compose로 실행합니다.
+- GitHub Actions가 저장소마다 빌드 또는 문법을 검사합니다.
+
+## 데이터베이스
+
+![데이터베이스 구조](docs/images/erd.png)
+
+`reservations.seat_id`를 중복 불가로 두어, 락에 문제가 생겨도 같은 좌석의 예매가 두 건 저장되지 않습니다.
+
+## 부하 테스트
+
+JMeter로 가상 사용자 10,000명을 **2분에 걸쳐** 투입했습니다(초당 약 83명). 각 사용자는 로그인 → 대기열 확인 → 100석 중 무작위 좌석 예매를 한 번씩 합니다.
+
+| 항목 | 1차 | 2차 |
+|---|---|---|
+| 전체 요청 | 39,400건 | 30,001건 |
+| 평균 응답 | 155ms | 326ms |
+| 최대 응답 | 2,286ms | 7,663ms |
+| 처리량 | 초당 311건 | 초당 242건 |
+| 예매 성공 | 100건 | 85건 |
+| **초과 예매** | **0건** | **0건** |
+
+![1차 결과](jmeter_result.png)
+
+![2차 결과](docs/images/jmeter_2.png)
+
+- 예매 요청의 오류율 99%는 이미 팔린 좌석 요청을 거절한 결과입니다. 좌석은 100석이고 요청은 10,000건입니다.
+- JMeter와 서버를 같은 PC(Ryzen 7 7800X3D, 32GB)에서 실행했으므로, 서버를 따로 두었을 때의 성능과는 다를 수 있습니다.
+
+## AI 서버
+
+| 서버 | 방식 | 상태 |
+|---|---|---|
+| 공연 추천 | TF-IDF + 코사인 유사도 | 동작 |
+| 수요 예측 | 추세(선형 회귀) + 시간대 패턴 | 동작. 예매 이력이 없으면 현재 예매율로 추정 |
+| 챗봇 | Ollama로 실행한 Qwen3 8B | 동작 |
+| 봇 점검 | GraphSAGE 구조 신경망 | **실험.** 학습 데이터가 없어 실제 탐지 성능은 없음 |
+
+## 실행 방법 (Windows cmd)
+
+준비물: JDK 21, Docker Desktop, Node.js 20, Python 3.11 (챗봇은 NVIDIA GPU 필요)
+
+백엔드:
 
 ```
-Frontend    React 18
-Backend     Java 21 · Spring Boot 4 · Spring Security · JWT
-Database    MySQL 8 · Redis 7 · Redisson
-AI          FastAPI · PyTorch · scikit-learn · Ollama (Qwen3 8B)
-Infra       Docker · Docker Compose · Nginx · Cloudflare Tunnel
-Monitoring  Prometheus · Grafana
-CI/CD       GitHub Actions
+git clone https://github.com/hyeonu8745/ticketing-server.git
+cd ticketing-server
+copy .env.example .env
 ```
 
----
-
-## 시스템 아키텍처
+`.env`에 값을 채운 뒤 실행합니다. 공연 정보를 받으려면 KOPIS API 키가 필요합니다.
 
 ```
-[User / Client]
-      │
-      ▼
-[Cloudflare Tunnel]  ── 보안 터널 (포트포워딩 없음)
-      │
-      ▼
-[Nginx :80]  ── 리버스 프록시 + 로드밸런싱
-      │                        │
-      ▼                        ▼
-[React SPA]          [Spring Boot :8080]
-(정적 파일 서빙)      [Spring Boot :8081]
-                             │
-               ┌─────────────┼─────────────┐
-               ▼             ▼             ▼
-         [MySQL :3306]  [Redis :6379]  [AI Servers]
-                                           │
-                          ┌────────────────┼────────────────┐
-                          ▼                ▼                ▼                ▼
-                    [:8000 봇탐지]  [:8001 추천]  [:8002 수요예측]  [:8003 챗봇]
-
-[Prometheus :9090] ← scrape ← [Spring Boot Actuator]
-[Grafana    :3000] ← query  ← [Prometheus]
+docker compose up -d
+gradlew.bat bootRun
 ```
 
----
+NVIDIA GPU가 없으면 첫 줄을 `docker compose up -d ticketing-mysql ticketing-redis prometheus grafana`로 바꿉니다(챗봇 제외).
 
-## 배포 환경
+화면:
 
-| 항목 | 내용 |
-|------|------|
-| 서버 | 온프레미스 (로컬 PC) |
-| 외부 연결 | Cloudflare Tunnel (포트포워딩 없음) |
-| 프론트 서빙 | Nginx 정적 파일 서빙 (`/var/www/ticketing`) |
-| 백엔드 | Spring Boot jar 직접 실행 (8080 / 8081 이중화) |
-| 도메인 라우팅 | `jihyeonu.com` → Nginx :80 |
-| API 라우팅 | `api.jihyeonu.com` → Nginx :80 → 8080/8081 |
-| 모니터링 | `monitor.jihyeonu.com` → Grafana :3000 |
+```
+git clone https://github.com/hyeonu8745/ticketing-frontend.git
+cd ticketing-frontend
+copy .env.example .env
+npm install
+npm start
+```
 
----
+AI 서버 실행 방법은 [ticketing-ai](https://github.com/hyeonu8745/ticketing-ai)에 있습니다. 켜지 않아도 예매는 됩니다.
 
-## 부하 테스트 결과
+## 알려진 한계
 
-> JMeter 10,000 동시 사용자 시나리오 (Login → Queue → Reserve Seat)
+- **취소한 좌석의 재예매:** 취소 기록이 `reservations`에 남아 `seat_id` 중복 불가 조건에 걸립니다. 확정된 예매에만 조건이 적용되도록 바꿔야 합니다.
+- **대기열 이탈:** 입장한 뒤 예매하지 않고 나간 사람의 자리가 자동으로 비워지지 않습니다. 입장 시간 제한이 필요합니다.
+- **단일 장애 지점:** Spring Boot만 두 대이고 Nginx, MySQL, Redis와 PC는 하나입니다.
+- **자동 테스트 부족:** 동시성은 JMeter로 확인했고, 예매 로직의 단위 테스트는 없습니다.
 
-| 항목 | 수치 |
-|------|------|
-| 동시 요청 수 | 10,000명 |
-| 평균 응답 시간 | 155ms |
-| 최소 응답 시간 | 85ms |
-| 처리량 | 311.1 req/sec |
-| 초과 예매 건수 | 0건 |
+## 만든 방식
 
-> Reserve Seat Error 99%는 좌석 수(100석) 초과 요청이 의도적으로 차단된 정상 동작입니다.
-> 10,000명이 동시에 요청했지만 정확히 100석만 선점되었습니다.
+코드는 대부분 AI가 작성했습니다. 저는 만들 기능과 방향을 정하고, 직접 실행하고 부하 테스트를 하며 문제를 찾아 고치게 하고, 배포를 맡았습니다.
 
----
+## 데이터 출처
 
-## 개발자
-
-| 학번 | 이름 |
-|------|------|
-| 202245099 | 지현우 |
-
-지도교수: 용승림 교수님
-소속: 인하공업전문대학 컴퓨터시스템공학과
-
----
-
-## References
-
-- [KOPIS 공연예술통합전산망](https://www.kopis.or.kr) — 공연 데이터 제공
-- Hamilton et al. (2017) — GraphSAGE. NeurIPS 2017.
-- Yao et al. (2023) — RALLRec. arXiv:2312.02445
-- Rasul et al. (2024) — Lag-Llama. arXiv:2310.08278
+공연 정보와 포스터: [KOPIS 공연예술통합전산망](https://www.kopis.or.kr) (재단법인 예술경영지원센터)

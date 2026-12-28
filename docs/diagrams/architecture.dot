@@ -1,0 +1,30 @@
+digraph G {
+  graph [rankdir=LR, fontname="Pretendard", bgcolor="white", nodesep=0.28, ranksep=0.75, pad=0.35, newrank=true, compound=true];
+  node [fontname="Pretendard", fontsize=14, shape=box, style="rounded,filled", fillcolor="#ffffff", color="#94a3b8", penwidth=1.3, margin="0.2,0.12", fontcolor="#0f172a"];
+  edge [fontname="Pretendard", fontsize=12, color="#64748b", fontcolor="#475569", arrowsize=0.75, penwidth=1.2];
+  user [label="사용자\n(브라우저)", fillcolor="#f1f5f9"];
+  cf [label="Cloudflare Tunnel\nHTTPS, 포트포워딩 없음", fillcolor="#ffedd5", color="#fb923c"];
+  kopis [label="KOPIS\n공연 정보 API", fillcolor="#f1f5f9"];
+  subgraph cluster_pc {
+    label="온프레미스 PC 1대 (Windows + WSL2 + Docker)"; labeljust=l; fontsize=14; fontcolor="#475569"; color="#cbd5e1"; style="rounded"; bgcolor="#f8fafc"; margin=18;
+    nginx [label="Nginx :80\n정적 파일 + 로드밸런싱", fillcolor="#dcfce7", color="#4ade80"];
+    react [label="React 빌드 결과", fillcolor="#e0f2fe", color="#38bdf8"];
+    subgraph cluster_app {
+      label="Nginx가 두 대로 나눠 보냄"; labeljust=c; fontsize=12; color="#93c5fd"; style="rounded,dashed"; bgcolor="#eff6ff"; margin=12;
+      s1 [label="Spring Boot :8080", fillcolor="#dbeafe", color="#2563eb", penwidth=2];
+      s2 [label="Spring Boot :8081", fillcolor="#dbeafe", color="#2563eb", penwidth=2];
+    }
+    redis [label="Redis\n분산 락 · 대기열", fillcolor="#fee2e2", color="#f87171"];
+    mysql [label="MySQL\n회원 · 좌석 · 예매", fillcolor="#fef9c3", color="#facc15"];
+    ai [label="AI 서버 4개 (FastAPI)\n봇 점검 :8000   추천 :8001\n수요 예측 :8002   챗봇 :8003", fillcolor="#ede9fe", color="#a78bfa"];
+    prom [label="Prometheus", fillcolor="#ffffff"];
+    graf [label="Grafana", fillcolor="#ffffff"];
+  }
+  user -> cf -> nginx;
+  nginx -> react [label="화면"];
+  nginx -> s1 [label="/api"]; nginx -> s2;
+  s1 -> mysql [ltail=cluster_app]; s1 -> ai [ltail=cluster_app, style=dashed, label="오류 시 건너뜀"];
+  s2 -> redis [ltail=cluster_app]; s2 -> prom [ltail=cluster_app, dir=back, style=dotted, label="15초마다 수집"];
+  prom -> graf [dir=back, label="조회"];
+  s2 -> kopis [ltail=cluster_app, label="공연 동기화"];
+}
